@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import fs from "fs";
 import path from "path";
+import { baixarPagina, ErroUsuario } from "@/lib/url-segura";
 import { anonimizarTexto, restaurarDadosNoJson } from "@/lib/privacy";
 import { ResultadoAnalise } from "@/types/analise";
 
@@ -9,32 +10,18 @@ const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
 });
 
-function validarUrlSegura(urlString: string): URL {
-  let parsed: URL;
-  try {
-    parsed = new URL(urlString.trim());
-  } catch {
-    throw new Error("O link informado não é uma URL válida. Verifique se começa com https://");
-  }
+// Limites do servidor (a tela pode ser burlada, o servidor não)
+const MAX_CARACTERES = 100_000; // cerca de 30 páginas
+const MAX_BASE64 = 4_200_000; // imagem de ~3 MB; a Vercel aceita até 4,5 MB
+const TIPOS_IMAGEM = ["image/jpeg", "image/png", "image/webp"];
 
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("Apenas links HTTP ou HTTPS são permitidos.");
+function validarTamanho(texto: string) {
+  if (texto.length > MAX_CARACTERES) {
+    throw new ErroUsuario(
+      "O documento passa de 30 páginas (aprox.). Envie em partes.",
+      413
+    );
   }
-
-  const host = parsed.hostname.toLowerCase();
-  if (
-    host === "localhost" ||
-    host === "127.0.0.1" ||
-    host === "0.0.0.0" ||
-    host.startsWith("192.168.") ||
-    host.startsWith("10.") ||
-    host.startsWith("172.") ||
-    host.endsWith(".local")
-  ) {
-    throw new Error("Endereço não permitido por motivos de segurança.");
-  }
-
-  return parsed;
 }
 
 function extrairTextoDeHtml(html: string): string {
@@ -58,74 +45,49 @@ function extrairTextoDeHtml(html: string): string {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { texto, imagemBase64, mimeType, url } = body;
+    const body: unknown = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      throw new ErroUsuario("Pedido inválido.", 400);
+    }
+    const { texto, imagemBase64, mimeType, url } = body as Record<string, unknown>;
 
-    if (!texto && !imagemBase64 && !url) {
-      return NextResponse.json(
-        { error: "Envie o texto do contrato, uma imagem ou um link para análise." },
-        { status: 400 }
-      );
+    const enviados = [texto, imagemBase64, url].filter(Boolean);
+    if (enviados.length !== 1 || typeof enviados[0] !== "string") {
+      throw new ErroUsuario("Envie apenas um: texto, imagem ou link.", 400);
+    }
+    if (typeof texto === "string") validarTamanho(texto);
+    if (typeof imagemBase64 === "string") {
+      if (typeof mimeType !== "string" || !TIPOS_IMAGEM.includes(mimeType)) {
+        throw new ErroUsuario("Envie uma imagem JPG, PNG ou WebP.", 400);
+      }
+      if (imagemBase64.length > MAX_BASE64) {
+        throw new ErroUsuario("A imagem passa de 3 MB.", 413);
+      }
     }
 
     const promptPath = path.join(process.cwd(), "prompts", "system_prompt_v1.xml");
     const systemPrompt = fs.readFileSync(promptPath, "utf-8");
 
-    let textoFinalParaAnalise: string | null = texto || null;
+    let textoFinalParaAnalise = typeof texto === "string" ? texto : null;
 
-    if (url) {
-      const urlSegura = validarUrlSegura(url);
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 12000);
-
+    if (typeof url === "string" && url) {
+      let html: string;
       try {
-        const pageRes = await fetch(urlSegura.toString(), {
-          signal: controller.signal,
-          headers: {
-            "User-Agent":
-              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-            Accept: "text/html,application/xhtml+xml",
-          },
-        });
-
-        clearTimeout(timeoutId);
-
-        if (!pageRes.ok) {
-          return NextResponse.json(
-            {
-              error: `O site bloqueou ou não permitiu a leitura automática (Código ${pageRes.status}). Copie o texto da página e cole na aba "Colar Texto".`,
-            },
-            { status: 422 }
-          );
-        }
-
-        const html = await pageRes.text();
-        const textoLimpo = extrairTextoDeHtml(html);
-
-        if (textoLimpo.length < 250) {
-          return NextResponse.json(
-            {
-              error:
-                "Não foi possível extrair texto suficiente desse link (o site pode exigir JavaScript ou bloqueou robôs). Copie o texto da página e cole na aba 'Colar Texto'.",
-            },
-            { status: 422 }
-          );
-        }
-
-        textoFinalParaAnalise = textoLimpo.slice(0, 45000);
-      } catch (fetchErr: unknown) {
-        clearTimeout(timeoutId);
-        const isTimeout =
-          fetchErr instanceof Error && fetchErr.name === "AbortError";
-        return NextResponse.json(
-          {
-            error: isTimeout
-              ? "O site demorou muito para responder. Tente novamente ou cole o texto manualmente."
-              : "Não foi possível acessar esse link automaticamente. Copie o texto da página e cole na aba 'Colar Texto'.",
-          },
-          { status: 422 }
+        html = await baixarPagina(url);
+      } catch (erro) {
+        if (erro instanceof ErroUsuario) throw erro;
+        throw new ErroUsuario(
+          "Não foi possível acessar o link. Copie o texto da página e cole."
         );
       }
+      const textoLimpo = extrairTextoDeHtml(html);
+      if (textoLimpo.length < 250) {
+        throw new ErroUsuario(
+          "Não encontramos texto suficiente nesse link. Copie o texto e cole."
+        );
+      }
+      validarTamanho(textoLimpo); // avisa em vez de cortar em silêncio
+      textoFinalParaAnalise = textoLimpo;
     }
 
     let mapaPrivacidade: Record<string, string> = {};
@@ -141,7 +103,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (imagemBase64 && mimeType) {
+    if (typeof imagemBase64 === "string" && typeof mimeType === "string") {
       contents.push({
         inlineData: {
           data: imagemBase64,
@@ -172,9 +134,17 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(resultadoFinal);
   } catch (error: unknown) {
-    console.error("Erro na análise contratual:", error);
-    const mensagem =
-      error instanceof Error ? error.message : "Erro interno ao analisar documento.";
-    return NextResponse.json({ error: mensagem }, { status: 500 });
+    if (error instanceof ErroUsuario) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    // O detalhe fica só no log do servidor, sem o conteúdo do documento
+    console.error(
+      "Erro na análise contratual:",
+      error instanceof Error ? error.name : "desconhecido"
+    );
+    return NextResponse.json(
+      { error: "Não conseguimos concluir a análise. Tente novamente." },
+      { status: 500 }
+    );
   }
 }
