@@ -50,8 +50,8 @@ export default function Home() {
     }
 
     const tamanhoMB = arquivo.size / (1024 * 1024);
-    if (tamanhoMB > 15) {
-      setErro("A imagem ultrapassa o limite de 15 MB. Tente uma foto mais leve.");
+    if (tamanhoMB > 3) {
+      setErro("A imagem ultrapassa o limite de 3 MB. Tente uma foto mais leve.");
       return;
     }
 
@@ -321,7 +321,7 @@ export default function Home() {
                         Clique para tirar uma foto ou escolher um print
                       </p>
                       <p className="text-xs text-slate-500">
-                        Formatos JPG, PNG ou WebP (máx. 15 MB). Certifique-se de que o texto esteja legível.
+                        Formatos JPG, PNG ou WebP (máx. 3 MB). Certifique-se de que o texto esteja legível.
                       </p>
                     </div>
                   </div>
