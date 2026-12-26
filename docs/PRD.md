@@ -16,17 +16,20 @@
   - **1 análise gratuita** (limitada a até 5 páginas) para o usuário testar o valor do produto.
   - **Pacotes de créditos** (ex: 5 análises ou passe mensal) liberando documentos maiores (até 30 páginas) e histórico salvo.
 
-### 2.2. Entrada de Documentos (Upload Inteligente)
+### 2.2. Entrada de Documentos
 O usuário pode enviar o documento de 3 formas na mesma tela:
-1. **Upload de Arquivo:** PDF (nativo ou escaneado) e DOCX.
-2. **Foto / Imagem:** JPG, PNG ou captura direta pela câmera do celular (essencial para contratos impressos no balcão).
-3. **Texto Colado:** Campo de texto livre para colar Termos de Uso ou mensagens de WhatsApp com regras de contratação.
+1. **Texto Colado:** Termos de Uso, contratos ou mensagens de WhatsApp com regras de contratação.
+2. **Link:** Página pública de Termos de Uso, Política de Privacidade ou Cookies.
+3. **Arquivo:** PDF com texto selecionável ou DOCX. O texto é extraído no próprio aparelho (o arquivo não é enviado) e o usuário pode conferi-lo antes da análise.
 
-### 2.3. Motor de Análise e Privacidade (Backend)
-- **Anonimização Prévia (LGPD):** Antes de enviar o texto à API, uma camada de código mascara dados pessoais sensíveis (CPF, RG, telefone, e-mail) usando placeholders temporários, restaurando-os apenas na visualização final do usuário.
-- **Processamento Multimodal:** Uso da API da Anthropic (Claude Sonnet) acoplada à Skill oficial (`analise-contratual.md`) com *Prompt Caching* ativo para reduzir custos.
-- **Saída Estruturada (JSON):** A IA retorna os dados em formato JSON estrito para alimentar os componentes visuais da interface.
-- **Auto-exclusão:** Arquivos originais enviados são apagados do servidor imediatamente após o processamento; apenas o relatório estruturado fica salvo no histórico do usuário (com opção de exclusão manual a qualquer momento).
+**Fora do MVP (evolução futura):** foto/imagem e PDF escaneado.
+
+### 2.3. Motor de Análise e Privacidade
+- **Anonimização Prévia (LGPD):** O servidor mascara CPF, RG, telefone e e-mail antes de enviar o texto à IA e restaura os dados apenas na exibição. CNPJ permanece visível. Nomes e endereços não são mascarados automaticamente; o RG é reconhecido quando precedido de "RG" ou "identidade".
+- **IA:** API da Anthropic (Claude Sonnet 5.6) com *Prompt Caching*. *Migração pendente: a versão atual usa Gemini. Até a migração, usar apenas documentos fictícios.*
+- **Saída Estruturada (JSON):** Formato estrito, validado no servidor (validação pendente).
+- **Zero Retenção:** O arquivo original não sai do aparelho. No histórico, salvar apenas o relatório estruturado, com opção de exclusão.
+- **Idiomas e alcance (planejado):** Aceitar documentos em português e inglês, com relatório em português. Havendo ligação com o Brasil, analisar pela lei brasileira. Sem ligação clara, apontar riscos práticos e avisar que a lei brasileira pode não se aplicar. Não há análise por leis estrangeiras.
 
 ### 2.4. Relatório Visual Interativo (O Diferencial do Produto)
 Em vez de um "paredão de texto", o resultado é exibido em blocos visuais escaneáveis:
@@ -46,7 +49,7 @@ Em vez de um "paredão de texto", o resultado é exibido em blocos visuais escan
 | Tela | Objetivo | Elementos Principais |
 | :--- | :--- | :--- |
 | **1. Landing Page** | Converter visitantes em usuários | Proposta de valor clara, exemplo visual de análise, botão "Analisar meu 1º contrato grátis", aviso legal no rodapé. |
-| **2. Dashboard / Novo Envio** | Iniciar uma análise sem fricção | Área de arrastar arquivo / botão de câmera no celular / aba "Colar texto", contador de créditos disponíveis e histórico recente. |
+| **2. Dashboard / Novo Envio** | Iniciar uma análise sem fricção | Área de arrastar arquivo / abas "Colar texto", "Colar link" e "Arquivo", contador de créditos disponíveis e histórico recente. |
 | **3. Tela de Processamento** | Gerar percepção de valor durante a leitura | Barra de progresso animada com etapas reais (*"Lendo cláusulas..."*, *"Verificando sinais de texto genérico..."*, *"Cruzando com CDC e LGPD..."*). |
 | **4. Tela de Resultado (Relatório)** | Entregar clareza e segurança | Os 6 blocos visuais descritos na seção 2.4, botão de exportar PDF limpo, botão de copiar perguntas e banner fixo de isenção de responsabilidade. |
 | **5. Checkout / Planos** | Monetização | Compra simples de pacotes de créditos via PIX ou Cartão (integração Stripe ou Mercado Pago/AbacatePay). |
@@ -54,14 +57,20 @@ Em vez de um "paredão de texto", o resultado é exibido em blocos visuais escan
 ---
 
 ## 4. Regras de Negócio e Limites Técnicos
-1. **Limite de Tamanho (MVP):** Máximo de 15 MB por arquivo e até 30 páginas por análise (evita estouro de tokens e custos inesperados).
-2. **Validação de Legibilidade:** Se a foto enviada estiver borrada ou ilegível, o sistema deve interromper antes de gastar análise e pedir uma nova foto com melhor iluminação.
-3. **Neutralidade Obrigatória:** O sistema **nunca** deve exibir frases como *"Recomendamos assinar"* ou *"Não assine"*. A interface sempre reforça: *"A decisão final é sua"*.
-4. **Aviso Permanente:** Todo relatório exibido na tela ou exportado em PDF deve conter no rodapé: *"Análise informativa gerada por IA com base no texto fornecido. Não substitui consulta jurídica com advogado."*
+1. **Limites:** Arquivo de até 15 MB; PDF de até 30 páginas; até 100.000 caracteres por análise (inclui DOCX, texto e link). Página lida por link: até 2 MB. Texto longo é recusado, nunca cortado.
+2. **Legibilidade:** Arquivo sem texto, escaneado, com senha ou danificado é recusado antes da análise, sem gastar crédito. PDF parcialmente escaneado gera aviso com as páginas afetadas.
+3. **Segurança do link:** Somente endereços públicos, conferidos também a cada redirecionamento.
+4. **Neutralidade Obrigatória:** O sistema **nunca** recomenda assinar ou não assinar. Sempre reforça: *"A decisão final é sua"*.
+5. **Aviso Permanente:** Todo relatório, na tela ou em PDF, contém no rodapé: *"Análise informativa gerada por IA com base no texto fornecido. Não substitui consulta jurídica com advogado."*
 
 ---
 
-## 5. Roadmap Sugerido de Construção
-- **Fase 1 (Semana 1 - Core):** Configuração do projeto, parser de PDF/Imagem, integração com API do Claude + Skill XML + Schema JSON e tela de resultado funcional.
-- **Fase 2 (Semana 2 - UX e Segurança):** Anonimização de CPF/dados via Regex, histórico do usuário, exportação do relatório em PDF e ajustes de responsividade mobile.
-- **Fase 3 (Semana 3 - Comercialização):** Autenticação, controle de créditos (1 grátis + pagos), integração de pagamento (PIX/Cartão) e deploy em produção.
+## 5. Roadmap
+- [x] Proteção do link e limites de envio
+- [x] Anonimização melhorada
+- [x] Entrada por PDF e DOCX (foto retirada)
+- [ ] Migração para o Claude, com resposta validada
+- [ ] Documentos em inglês e de fora do Brasil
+- [ ] Login, histórico, créditos e limite de requisições (Supabase)
+- [ ] Exportação do relatório em PDF
+- [ ] Pagamento por PIX e publicação
