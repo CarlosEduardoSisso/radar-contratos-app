@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState } from "react";
+import { LeitorFoto } from "@/components/leitor-foto";
 import { RelatorioAnalise } from "@/components/relatorio-analise";
 import { MOCK_ANALISE_POUP } from "@/data/mock-poup";
 import { ResultadoAnalise } from "@/types/analise";
@@ -12,7 +13,6 @@ import {
   Sparkles,
   AlertCircle,
   ArrowLeft,
-  Upload,
   Loader2,
   Eye,
 } from "lucide-react";
@@ -28,43 +28,12 @@ export default function Home() {
   const [abaAtiva, setAbaAtiva] = useState<"texto" | "link" | "imagem">("texto");
   const [textoContrato, setTextoContrato] = useState("");
   const [urlTermo, setUrlTermo] = useState("");
-  const [imagemBase64, setImagemBase64] = useState<string | null>(null);
-  const [mimeType, setMimeType] = useState<string | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [textoFoto, setTextoFoto] = useState("");
 
   const [carregando, setCarregando] = useState(false);
   const [indiceEtapa, setIndiceEtapa] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
   const [resultado, setResultado] = useState<ResultadoAnalise | null>(null);
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const handleSelecionarArquivo = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setErro(null);
-    const arquivo = e.target.files?.[0];
-    if (!arquivo) return;
-
-    if (!arquivo.type.startsWith("image/")) {
-      setErro("Por enquanto, envie imagens (JPG, PNG ou WebP).");
-      return;
-    }
-
-    const tamanhoMB = arquivo.size / (1024 * 1024);
-    if (tamanhoMB > 3) {
-      setErro("A imagem ultrapassa o limite de 3 MB. Tente uma foto mais leve.");
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result as string;
-      setPreviewUrl(dataUrl);
-      const base64Limpo = dataUrl.split(",")[1];
-      setImagemBase64(base64Limpo);
-      setMimeType(arquivo.type);
-    };
-    reader.readAsDataURL(arquivo);
-  };
 
   const analisarDocumento = async () => {
     setErro(null);
@@ -79,8 +48,8 @@ export default function Home() {
       return;
     }
 
-    if (abaAtiva === "imagem" && !imagemBase64) {
-      setErro("Selecione ou tire uma foto do documento antes de analisar.");
+    if (abaAtiva === "imagem" && textoFoto.trim().length < 30) {
+      setErro("Tire uma foto do documento e confira o texto lido antes de analisar.");
       return;
     }
 
@@ -95,7 +64,7 @@ export default function Home() {
       let payload: Record<string, string | null> = {};
       if (abaAtiva === "texto") payload = { texto: textoContrato };
       if (abaAtiva === "link") payload = { url: urlTermo.trim() };
-      if (abaAtiva === "imagem") payload = { imagemBase64, mimeType };
+      if (abaAtiva === "imagem") payload = { texto: textoFoto };
 
       const response = await fetch("/api/analisar", {
         method: "POST",
@@ -252,7 +221,7 @@ export default function Home() {
                 />
                 <div className="flex justify-between text-xs text-slate-400">
                   <span>
-                    Em textos e links, CPF, RG, e-mail e telefone são mascarados antes da análise. Fotos são enviadas sem essa máscara.
+                    Em textos e links, CPF, RG, e-mail e telefone são mascarados antes da análise.
                   </span>
                   <span>{textoContrato.length} caracteres</span>
                 </div>
@@ -281,49 +250,32 @@ export default function Home() {
 
             {abaAtiva === "imagem" && (
               <div className="space-y-4">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={handleSelecionarArquivo}
-                  className="hidden"
+                <LeitorFoto
+                  onTexto={(novo) =>
+                    setTextoFoto((atual) => (atual ? `${atual}\n\n${novo}` : novo))
+                  }
                 />
-
-                {previewUrl ? (
-                  <div className="space-y-3">
-                    <div className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100 max-h-80 flex items-center justify-center">
-                      <img
-                        src={previewUrl}
-                        alt="Pré-visualização do contrato"
-                        className="max-h-80 object-contain"
-                      />
-                    </div>
+                {textoFoto && (
+                  <div className="space-y-2">
+                    <p className="text-xs text-slate-600">
+                      Confira o texto lido. Corrija erros e apague nomes e endereços antes de
+                      analisar.
+                    </p>
+                    <textarea
+                      rows={9}
+                      value={textoFoto}
+                      onChange={(e) => setTextoFoto(e.target.value)}
+                      aria-label="Texto lido da foto"
+                      className="w-full rounded-xl border border-slate-300 p-4 text-sm text-slate-800"
+                      disabled={carregando}
+                    />
                     <button
                       type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={carregando}
-                      className="text-xs font-semibold text-blue-600 hover:text-blue-700 underline cursor-pointer"
+                      onClick={() => setTextoFoto("")}
+                      className="text-xs font-semibold text-blue-600 underline cursor-pointer"
                     >
-                      Trocar imagem
+                      Apagar e começar de novo
                     </button>
-                  </div>
-                ) : (
-                  <div
-                    onClick={() => fileInputRef.current?.click()}
-                    className="border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-2xl p-8 text-center space-y-3 cursor-pointer transition bg-slate-50/50 hover:bg-blue-50/30"
-                  >
-                    <div className="mx-auto w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center">
-                      <Upload className="h-6 w-6" />
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-sm font-semibold text-slate-800">
-                        Clique para tirar uma foto ou escolher um print
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Formatos JPG, PNG ou WebP (máx. 3 MB). Certifique-se de que o texto esteja legível.
-                      </p>
-                    </div>
                   </div>
                 )}
               </div>

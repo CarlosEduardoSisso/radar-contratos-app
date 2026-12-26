@@ -12,8 +12,6 @@ const ai = new GoogleGenAI({
 
 // Limites do servidor (a tela pode ser burlada, o servidor não)
 const MAX_CARACTERES = 100_000; // cerca de 30 páginas
-const MAX_BASE64 = 4_200_000; // imagem de ~3 MB; a Vercel aceita até 4,5 MB
-const TIPOS_IMAGEM = ["image/jpeg", "image/png", "image/webp"];
 
 function validarTamanho(texto: string) {
   if (texto.length > MAX_CARACTERES) {
@@ -49,21 +47,13 @@ export async function POST(req: NextRequest) {
     if (!body || typeof body !== "object") {
       throw new ErroUsuario("Pedido inválido.", 400);
     }
-    const { texto, imagemBase64, mimeType, url } = body as Record<string, unknown>;
+    const { texto, url } = body as Record<string, unknown>;
 
-    const enviados = [texto, imagemBase64, url].filter(Boolean);
+    const enviados = [texto, url].filter(Boolean);
     if (enviados.length !== 1 || typeof enviados[0] !== "string") {
-      throw new ErroUsuario("Envie apenas um: texto, imagem ou link.", 400);
+      throw new ErroUsuario("Envie apenas um: texto ou link.", 400);
     }
     if (typeof texto === "string") validarTamanho(texto);
-    if (typeof imagemBase64 === "string") {
-      if (typeof mimeType !== "string" || !TIPOS_IMAGEM.includes(mimeType)) {
-        throw new ErroUsuario("Envie uma imagem JPG, PNG ou WebP.", 400);
-      }
-      if (imagemBase64.length > MAX_BASE64) {
-        throw new ErroUsuario("A imagem passa de 3 MB.", 413);
-      }
-    }
 
     const promptPath = path.join(process.cwd(), "prompts", "system_prompt_v1.xml");
     const systemPrompt = fs.readFileSync(promptPath, "utf-8");
@@ -100,18 +90,6 @@ export async function POST(req: NextRequest) {
       mapaPrivacidade = mapa;
       contents.push(
         `Analise o documento abaixo e retorne exclusivamente o JSON seguindo o schema:\n\n${textoAnonimizado}`
-      );
-    }
-
-    if (typeof imagemBase64 === "string" && typeof mimeType === "string") {
-      contents.push({
-        inlineData: {
-          data: imagemBase64,
-          mimeType,
-        },
-      });
-      contents.push(
-        "Analise a imagem deste documento e retorne exclusivamente o JSON seguindo o schema."
       );
     }
 
