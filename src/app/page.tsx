@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { LeitorFoto } from "@/components/leitor-foto";
+import { LeitorArquivo } from "@/components/leitor-arquivo";
 import { RelatorioAnalise } from "@/components/relatorio-analise";
 import { MOCK_ANALISE_POUP } from "@/data/mock-poup";
 import { ResultadoAnalise } from "@/types/analise";
 import {
   ShieldCheck,
   FileText,
-  Camera,
+  FileUp,
   Link2,
   Sparkles,
   AlertCircle,
@@ -25,10 +25,10 @@ const ETAPAS_CARREGAMENTO = [
 ];
 
 export default function Home() {
-  const [abaAtiva, setAbaAtiva] = useState<"texto" | "link" | "imagem">("texto");
+  const [abaAtiva, setAbaAtiva] = useState<"texto" | "link" | "arquivo">("texto");
   const [textoContrato, setTextoContrato] = useState("");
   const [urlTermo, setUrlTermo] = useState("");
-  const [textoFoto, setTextoFoto] = useState("");
+  const [textoArquivo, setTextoArquivo] = useState("");
 
   const [carregando, setCarregando] = useState(false);
   const [indiceEtapa, setIndiceEtapa] = useState(0);
@@ -48,8 +48,8 @@ export default function Home() {
       return;
     }
 
-    if (abaAtiva === "imagem" && textoFoto.trim().length < 30) {
-      setErro("Tire uma foto do documento e confira o texto lido antes de analisar.");
+    if (abaAtiva === "arquivo" && textoArquivo.trim().length < 30) {
+      setErro("Escolha um arquivo PDF ou DOCX antes de analisar.");
       return;
     }
 
@@ -64,7 +64,7 @@ export default function Home() {
       let payload: Record<string, string | null> = {};
       if (abaAtiva === "texto") payload = { texto: textoContrato };
       if (abaAtiva === "link") payload = { url: urlTermo.trim() };
-      if (abaAtiva === "imagem") payload = { texto: textoFoto };
+      if (abaAtiva === "arquivo") payload = { texto: textoArquivo };
 
       const response = await fetch("/api/analisar", {
         method: "POST",
@@ -83,7 +83,7 @@ export default function Home() {
       if (!analise.legibilidade?.documento_legivel) {
         setErro(
           analise.legibilidade?.motivo_ilegibilidade ||
-            "Não foi possível ler o documento com clareza. Tente enviar uma foto mais nítida ou colar o texto."
+            "Não foi possível ler o documento com clareza. Tente outro arquivo ou cole o texto."
         );
         return;
       }
@@ -151,7 +151,7 @@ export default function Home() {
                 O que você vai assinar ou aceitar hoje?
               </h2>
               <p className="text-sm text-slate-600">
-                Cole o texto, informe o link dos termos de uso ou envie uma foto.
+                Cole o texto, informe o link dos termos de uso ou envie um arquivo PDF ou Word.
                 Traduzimos o juridiquês e apontamos riscos ocultos em segundos.
               </p>
             </div>
@@ -192,17 +192,17 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => {
-                  setAbaAtiva("imagem");
+                  setAbaAtiva("arquivo");
                   setErro(null);
                 }}
                 className={`py-2.5 px-2 sm:px-4 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  abaAtiva === "imagem"
+                  abaAtiva === "arquivo"
                     ? "bg-white text-slate-900 shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                <Camera className="h-4 w-4 text-blue-600 shrink-0" />
-                <span>Foto / Print</span>
+                <FileUp className="h-4 w-4 text-blue-600 shrink-0" />
+                <span>Arquivo</span>
               </button>
             </div>
 
@@ -248,30 +248,26 @@ export default function Home() {
               </div>
             )}
 
-            {abaAtiva === "imagem" && (
+            {abaAtiva === "arquivo" && (
               <div className="space-y-4">
-                <LeitorFoto
-                  onTexto={(novo) =>
-                    setTextoFoto((atual) => (atual ? `${atual}\n\n${novo}` : novo))
-                  }
-                />
-                {textoFoto && (
+                <LeitorArquivo onTexto={setTextoArquivo} />
+                {textoArquivo && (
                   <div className="space-y-2">
                     <p className="text-xs text-slate-600">
-                      Confira o texto lido. Corrija erros e apague nomes e endereços antes de
+                      Confira o texto lido. Se quiser, apague nomes e endereços antes de
                       analisar.
                     </p>
                     <textarea
                       rows={9}
-                      value={textoFoto}
-                      onChange={(e) => setTextoFoto(e.target.value)}
-                      aria-label="Texto lido da foto"
+                      value={textoArquivo}
+                      onChange={(e) => setTextoArquivo(e.target.value)}
+                      aria-label="Texto lido do arquivo"
                       className="w-full rounded-xl border border-slate-300 p-4 text-sm text-slate-800"
                       disabled={carregando}
                     />
                     <button
                       type="button"
-                      onClick={() => setTextoFoto("")}
+                      onClick={() => setTextoArquivo("")}
                       className="text-xs font-semibold text-blue-600 underline cursor-pointer"
                     >
                       Apagar e começar de novo
