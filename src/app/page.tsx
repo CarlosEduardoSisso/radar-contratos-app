@@ -252,7 +252,7 @@ export default function Home() {
                 />
                 <div className="flex justify-between text-xs text-slate-400">
                   <span>
-                    Seus dados pessoais (CPF, e-mail, telefone) são mascarados antes da leitura.
+                    Em textos e links, CPF, RG, e-mail e telefone são mascarados antes da análise. Fotos são enviadas sem essa máscara.
                   </span>
                   <span>{textoContrato.length} caracteres</span>
                 </div>
