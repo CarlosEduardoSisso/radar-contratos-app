@@ -4,7 +4,7 @@ import fs from "fs";
 import path from "path";
 import { baixarPagina, ErroUsuario } from "@/lib/url-segura";
 import { anonimizarTexto, restaurarDadosNoJson } from "@/lib/privacy";
-import { ResultadoAnalise } from "@/types/analise";
+import { validarResposta } from "@/lib/validar-resposta";
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -93,22 +93,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
-      contents,
-      config: {
-        systemInstruction: systemPrompt,
-        temperature: 0.1,
-        responseMimeType: "application/json",
-      },
-    });
+    const chamarIa = async () => {
+      const response = await ai.models.generateContent({
+        model: "gemini-3.5-flash-lite",
+        contents,
+        config: {
+          systemInstruction: systemPrompt,
+          temperature: 0.1,
+          responseMimeType: "application/json",
+        },
+      });
+      return validarResposta(response.text);
+    };
 
-    if (!response.text) {
-      throw new Error("A IA não retornou uma resposta em texto.");
+    let validacao = await chamarIa();
+    if (validacao.situacao === "invalida") {
+      console.warn("Resposta fora do molde, tentando de novo:", validacao.campos);
+      validacao = await chamarIa(); // uma única nova tentativa
     }
-
-    const resultadoBruto: ResultadoAnalise = JSON.parse(response.text);
-    const resultadoFinal = restaurarDadosNoJson(resultadoBruto, mapaPrivacidade);
+    if (validacao.situacao === "ilegivel") throw new ErroUsuario(validacao.motivo);
+    if (validacao.situacao === "invalida") {
+      console.error("Resposta fora do molde:", validacao.campos);
+      throw new ErroUsuario("A análise veio incompleta. Tente novamente.", 502);
+    }
+    const resultadoFinal = restaurarDadosNoJson(validacao.resultado, mapaPrivacidade);
 
     return NextResponse.json(resultadoFinal);
   } catch (error: unknown) {
